@@ -1,3 +1,4 @@
+#![allow(clippy::indexing_slicing, clippy::unreadable_literal, clippy::assert_is_empty, clippy::bool_to_int_with_if, clippy::cognitive_complexity)]
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 

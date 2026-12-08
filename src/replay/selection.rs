@@ -25,6 +25,7 @@ pub struct ObservedAlien {
     pub gameloop: u32,
 }
 
+#[allow(clippy::too_many_lines)]
 pub(super) fn review(
     replay: &ReplayReport,
     evidence: Result<ReplayEvidence, String>,

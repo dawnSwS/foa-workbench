@@ -304,8 +304,8 @@ fn player_picker(
                     player_label(player.id, &review.player_names),
                     row_status(player),
                     verdict_label(
-                        &ranges::compare(round, player.id, observed_id(review, round.round),)
-                            .verdict
+                        ranges::compare(round, player.id, observed_id(review, round.round))
+                            .verdict,
                     ),
                 );
                 if ui
@@ -395,9 +395,9 @@ fn player_row(
             let comparison = ranges::compare(round, player.id, observed_id(review, round.round));
             ui.add(
                 egui::Label::new(
-                    RichText::new(verdict_label(&comparison.verdict))
+                    RichText::new(verdict_label(comparison.verdict))
                         .size(12.0)
-                        .color(verdict_color(&comparison.verdict)),
+                        .color(verdict_color(comparison.verdict)),
                 )
                 .truncate(),
             );
@@ -480,7 +480,7 @@ fn selected_player(
     });
 }
 
-fn verdict_label(verdict: &Verdict) -> &'static str {
+fn verdict_label(verdict: Verdict) -> &'static str {
     match verdict {
         Verdict::GuaranteedWin => "区间内保证当选",
         Verdict::ImpossibleWin => "区间内必定落选",
@@ -491,7 +491,7 @@ fn verdict_label(verdict: &Verdict) -> &'static str {
     }
 }
 
-fn verdict_color(verdict: &Verdict) -> egui::Color32 {
+fn verdict_color(verdict: Verdict) -> egui::Color32 {
     if matches!(verdict, Verdict::GuaranteedWin) {
         theme::ACCENT
     } else {
@@ -510,8 +510,8 @@ fn comparison_details(
     ui.horizontal_wrapped(|ui| {
         ui.strong("当选 / 落选条件");
         ui.colored_label(
-            verdict_color(&comparison.verdict),
-            RichText::new(verdict_label(&comparison.verdict)).strong(),
+            verdict_color(comparison.verdict),
+            RichText::new(verdict_label(comparison.verdict)).strong(),
         );
     });
     ui.label(

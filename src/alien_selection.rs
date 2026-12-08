@@ -1,7 +1,7 @@
 //! Read-only reconstruction of the audited map's alien-selection formula.
 //! Inputs are effective state at selection time, never unprocessed bank values.
 
-/// Fixed predicates from gf_SelfingList9 / gf_ConsolePermissions2 in this map.
+/// Fixed predicates from `gf_SelfingList9` / `gf_ConsolePermissions2` in this map.
 /// Bank edits cannot change these identity-based exclusions.
 pub fn hardcoded_game_ban(handle: &str) -> bool {
     matches!(

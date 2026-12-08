@@ -24,7 +24,7 @@ impl OpeningStats<'_> {
     }
 }
 
-/// Called only after evidence::check_map has matched the audited source.
+/// Called only after `evidence::check_map` has matched the audited source.
 pub(super) fn opening_stats<'a>(
     replay: &ReplayReport,
     player: &'a ReplayPlayer,
@@ -142,7 +142,7 @@ fn consistent_early_banks(player: &ReplayPlayer, name: &str) -> bool {
     {
         // A late/incomplete opening transfer cannot prove a missing preload.
         if bank.gameloop > 1
-            || !bank.end_gameloop.is_some_and(|end| end <= 1)
+            || bank.end_gameloop.is_none_or(|end| end > 1)
             || bank.ambiguous_core
         {
             return false;

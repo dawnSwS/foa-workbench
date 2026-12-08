@@ -73,7 +73,6 @@ fn configure_visuals(visuals: &mut egui::Visuals) {
     visuals.menu_corner_radius = egui::CornerRadius::same(8);
     visuals.extreme_bg_color = PANEL;
     visuals.faint_bg_color = ROW_ALT;
-    visuals.code_bg_color = CARD;
     visuals.hyperlink_color = ACCENT;
     visuals.warn_fg_color = AMBER;
     visuals.error_fg_color = DANGER;

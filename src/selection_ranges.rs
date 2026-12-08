@@ -31,7 +31,7 @@ pub enum PairwiseRelation {
 pub struct PairwiseComparison {
     pub opponent_id: u32,
     pub opponent_eligible: Option<bool>,
-    /// The selected player must satisfy r_self - r_opponent >= this threshold.
+    /// The selected player must satisfy `r_self` - `r_opponent` >= this threshold.
     /// A non-point threshold encloses uncertainty in the fixed contributions.
     pub required_difference: Option<ScoreRange>,
     pub relation: PairwiseRelation,
@@ -43,7 +43,7 @@ pub struct ObservedConstraint {
     /// Necessary bounds implied by the winner fact, never a recorded draw.
     pub winner_roll: Option<ScoreRange>,
     pub selected_player_roll: Option<ScoreRange>,
-    /// The observed winner must satisfy r_winner - r_selected >= this value.
+    /// The observed winner must satisfy `r_winner` - `r_selected` >= this value.
     pub winner_required_difference: Option<ScoreRange>,
     pub conflict: bool,
     pub reasons: Vec<String>,
