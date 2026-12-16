@@ -145,13 +145,13 @@ mod full {
 
     #[test]
     fn only_versions_with_the_complete_role_history_can_apply() -> Result<(), String> {
-        for version in 4..=6 {
+        for version in 4..=7 {
             let report = report(version);
             assert!(availability(&report).is_ok());
             let preset = apply(&report, &report.fields)?;
             assert!(preset.fields.keys().eq(report.fields.keys()));
         }
-        for version in [0, 1, 2, 3, 7] {
+        for version in [0, 1, 2, 3, 8] {
             let report = report(version);
             assert!(availability(&report).is_err(), "version {version}");
             assert!(apply(&report, &report.fields).is_err());

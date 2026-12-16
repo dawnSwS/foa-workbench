@@ -75,7 +75,7 @@ impl Fixture {
 #[cfg(not(feature = "role-ban-only"))]
 #[test]
 fn full_preset_survives_real_bank_encoding_backup_and_disk_readback() -> Result<(), String> {
-    for version in 4..=6 {
+    for version in 4..=7 {
         let fixture = Fixture::new(version)?;
         let preset = crate::alien_preset::apply(&fixture.report, &fixture.report.fields)?;
         assert!(fixture.report.signature_present);

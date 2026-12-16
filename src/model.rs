@@ -126,6 +126,15 @@ pub const FIELDS: &[Field] = &[
         4,
     ),
     Field::new("player_id", "玩家 ID", Identity, 0),
+    Field::new("lv_autoModTempTeamkiller3", "临时队友杀手 3 场次", Statistic, 7),
+    Field::new("lv_autoModTempTeamkiller2", "临时队友杀手 2 场次", Statistic, 7),
+    Field::new("lv_autoModTempTeamkiller1", "临时队友杀手 1 场次", Statistic, 7),
+    Field::new("lv_autoModTempSelfer", "临时自私自利者场次", Statistic, 7),
+    Field::new("lv_autoModTempSaboteur", "临时暴民/新手场次", Statistic, 7),
+    Field::new("lv_autoModTempNameBan", "临时名称禁用场次", Statistic, 7),
+    Field::new("lv_autoModTempHostBan", "临时异形主宰限制场次（v7）", Statistic, 7),
+    Field::new("lv_autoModTempAlienBan", "临时异形禁选场次", Statistic, 7),
+    Field::new("lv_version", "存档内部版本计数", Statistic, 7),
 ];
 
 #[derive(Clone)]

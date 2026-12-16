@@ -95,8 +95,11 @@ fn loaded(name: &str, user_id: u32) -> ReplayBank {
         "Encrypted".into(),
         BTreeMap::from([("Bank".into(), key("decoded-test-payload"))]),
     );
-    let mut fields: BTreeMap<String, u64> =
-        FIELDS.iter().map(|field| (field.key.into(), 0)).collect();
+    let mut fields: BTreeMap<String, u64> = FIELDS
+        .iter()
+        .filter(|field| field.since <= 6)
+        .map(|field| (field.key.into(), 0))
+        .collect();
     fields.insert("player_id".into(), u64::from(9_000_000 + user_id));
     fields.insert("lv_statsGamesPlayed".into(), 20);
     fields.insert("lv_statsGamesPlayedAsRole[11]".into(), 10);

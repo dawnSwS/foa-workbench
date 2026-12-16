@@ -98,8 +98,8 @@ fn attribute(element: &BytesStart<'_>, key: &str) -> Result<Option<String>, Stri
 }
 
 fn check_version(version: u32) -> Result<(), String> {
-    if version > 6 {
-        Err(format!("暂不支持 BankVersion {version}（支持 0–6）。"))
+    if version > 7 {
+        Err(format!("暂不支持 BankVersion {version}（支持 0–7）。"))
     } else {
         Ok(())
     }

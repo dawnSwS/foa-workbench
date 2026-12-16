@@ -32,8 +32,8 @@ pub fn availability(report: &BankReport) -> Result<String, String> {
     if report.source_text.is_empty() {
         return Err("仅本地 SC2Bank 可应用预设；录像快照为只读。".into());
     }
-    if !(4..=6).contains(&report.bank_version) {
-        return Err("此预设需要 Bank v4–v6；旧版缺少 MMR 或职位次数，无法完整修正资格。请先由游戏生成新版存档。".into());
+    if !(4..=7).contains(&report.bank_version) {
+        return Err("此预设需要 Bank v4–v7；旧版缺少 MMR 或职位次数，无法完整修正资格。请先由游戏生成新版存档。".into());
     }
     if report.fields.is_empty() {
         return Err("存档没有可解码的统计载荷，不能应用异形选人预设。".into());
@@ -130,6 +130,14 @@ pub fn apply(report: &BankReport, current: &BTreeMap<String, u64>) -> Result<Pre
         ("lv_modLeftLastGame", "消除上局离开的 100 分扣分"),
     ] {
         preset.set(key, 0, false, reason)?;
+    }
+    if report.bank_version >= 7 {
+        for (key, reason) in [
+            ("lv_autoModTempHostBan", "清除 v7 临时异形主宰禁选场次"),
+            ("lv_autoModTempAlienBan", "清除 v7 临时异形禁选场次"),
+        ] {
+            preset.set(key, 0, false, reason)?;
+        }
     }
     edit_policy::validate_changes(&report.fields, &preset.fields)?;
     Ok(preset)
