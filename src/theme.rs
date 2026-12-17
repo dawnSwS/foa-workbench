@@ -1,25 +1,88 @@
-use eframe::egui::{self, Color32, FontFamily, FontId, RichText, Stroke};
+use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, RichText, Stroke};
 
-pub const BACKGROUND: Color32 = Color32::from_rgb(242, 245, 248);
-pub const PANEL: Color32 = Color32::WHITE;
-pub const CARD: Color32 = Color32::from_rgb(247, 249, 251);
-pub const SIDEBAR: Color32 = Color32::from_rgb(235, 240, 245);
-pub const ROW_ALT: Color32 = Color32::from_rgb(247, 249, 251);
-pub const BORDER: Color32 = Color32::from_rgb(220, 228, 235);
-pub const ACCENT: Color32 = Color32::from_rgb(5, 115, 117);
-pub const ACCENT_SOFT: Color32 = Color32::from_rgb(226, 243, 240);
-pub const ON_ACCENT: Color32 = Color32::WHITE;
-pub const TEXT: Color32 = Color32::from_rgb(27, 44, 62);
-pub const MUTED: Color32 = Color32::from_rgb(96, 113, 130);
-pub const AMBER: Color32 = Color32::from_rgb(151, 91, 18);
-pub const DANGER: Color32 = Color32::from_rgb(179, 54, 63);
-pub const NAV_BG: Color32 = Color32::from_rgb(19, 36, 53);
-pub const NAV_TEXT: Color32 = Color32::from_rgb(239, 246, 252);
-pub const NAV_MUTED: Color32 = Color32::from_rgb(161, 181, 199);
-pub const NAV_SELECTED: Color32 = Color32::from_rgb(37, 66, 82);
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ThemeMode {
+    #[default]
+    Dark,
+    Light,
+}
+
+#[derive(Clone, Copy)]
+pub struct Palette {
+    pub bg: Color32,
+    pub surface: Color32,
+    pub card: Color32,
+    pub row_alt: Color32,
+    pub border: Color32,
+    pub accent: Color32,
+    pub accent_soft: Color32,
+    pub on_accent: Color32,
+    pub cyan: Color32,
+    pub emerald: Color32,
+    pub amber: Color32,
+    pub danger: Color32,
+    pub violet: Color32,
+    pub text: Color32,
+    pub muted: Color32,
+}
+
+impl Palette {
+    pub const fn dark() -> Self {
+        Self {
+            bg: Color32::from_rgb(7, 11, 18),
+            surface: Color32::from_rgb(13, 20, 32),
+            card: Color32::from_rgb(18, 28, 44),
+            row_alt: Color32::from_rgb(15, 23, 37),
+            border: Color32::from_rgb(31, 46, 69),
+            accent: Color32::from_rgb(20, 184, 166),
+            accent_soft: Color32::from_rgb(15, 46, 50),
+            on_accent: Color32::from_rgb(6, 17, 22),
+            cyan: Color32::from_rgb(34, 211, 238),
+            emerald: Color32::from_rgb(16, 185, 129),
+            amber: Color32::from_rgb(245, 158, 11),
+            danger: Color32::from_rgb(244, 63, 94),
+            violet: Color32::from_rgb(139, 92, 246),
+            text: Color32::from_rgb(237, 242, 247),
+            muted: Color32::from_rgb(138, 155, 179),
+        }
+    }
+
+    pub const fn light() -> Self {
+        Self {
+            bg: Color32::from_rgb(244, 247, 251),
+            surface: Color32::WHITE,
+            card: Color32::from_rgb(248, 250, 252),
+            row_alt: Color32::from_rgb(241, 245, 249),
+            border: Color32::from_rgb(218, 226, 236),
+            accent: Color32::from_rgb(13, 148, 136),
+            accent_soft: Color32::from_rgb(224, 245, 242),
+            on_accent: Color32::WHITE,
+            cyan: Color32::from_rgb(8, 145, 178),
+            emerald: Color32::from_rgb(5, 150, 105),
+            amber: Color32::from_rgb(180, 83, 9),
+            danger: Color32::from_rgb(225, 29, 72),
+            violet: Color32::from_rgb(124, 58, 237),
+            text: Color32::from_rgb(15, 23, 42),
+            muted: Color32::from_rgb(100, 116, 139),
+        }
+    }
+}
+
+pub fn mode(context: &egui::Context) -> ThemeMode {
+    context.data_mut(|data| {
+        data.get_temp::<ThemeMode>(egui::Id::unique("foa_theme_mode"))
+            .unwrap_or(ThemeMode::Dark)
+    })
+}
+
+pub fn palette(context: &egui::Context) -> Palette {
+    match mode(context) {
+        ThemeMode::Dark => Palette::dark(),
+        ThemeMode::Light => Palette::light(),
+    }
+}
 
 pub fn configure(context: &egui::Context) {
-    context.set_theme(egui::Theme::Light);
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert(
         "cjk".into(),
@@ -30,67 +93,75 @@ pub fn configure(context: &egui::Context) {
         .entry(FontFamily::Proportional)
         .or_default()
         .insert(0, "cjk".into());
-    // Keep Latin field names monospaced; use the embedded font for Chinese fallback.
     fonts
         .families
         .entry(FontFamily::Monospace)
         .or_default()
         .push("cjk".into());
     context.set_fonts(fonts);
+    apply(context, ThemeMode::Dark);
+}
 
+pub fn apply(context: &egui::Context, next: ThemeMode) {
+    context.data_mut(|data| data.insert_temp(egui::Id::unique("foa_theme_mode"), next));
+    let pal = match next {
+        ThemeMode::Dark => {
+            context.set_theme(egui::Theme::Dark);
+            Palette::dark()
+        }
+        ThemeMode::Light => {
+            context.set_theme(egui::Theme::Light);
+            Palette::light()
+        }
+    };
     let mut style = egui::Style {
-        visuals: egui::Visuals::light(),
+        visuals: match next {
+            ThemeMode::Dark => egui::Visuals::dark(),
+            ThemeMode::Light => egui::Visuals::light(),
+        },
         ..Default::default()
     };
-    configure_visuals(&mut style.visuals);
-    style.spacing.item_spacing = egui::vec2(10.0, 8.0);
-    style.spacing.button_padding = egui::vec2(12.0, 7.0);
-    style.spacing.interact_size = egui::vec2(36.0, 34.0);
-    style.spacing.icon_width = 18.0;
-    style.spacing.icon_width_inner = 10.0;
-    style.spacing.icon_spacing = 8.0;
-    style.spacing.text_edit_width = 280.0;
-    style.spacing.window_margin = egui::Margin::same(20);
-    style.spacing.menu_margin = egui::Margin::same(8);
-    for (text_style, font) in [
-        (egui::TextStyle::Heading, FontId::proportional(24.0)),
-        (egui::TextStyle::Body, FontId::proportional(15.0)),
-        (egui::TextStyle::Button, FontId::proportional(15.0)),
-        (egui::TextStyle::Small, FontId::proportional(12.0)),
-        (egui::TextStyle::Monospace, FontId::monospace(13.0)),
-    ] {
-        style.text_styles.insert(text_style, font);
-    }
+    configure_visuals(&mut style.visuals, pal);
+    configure_spacing(&mut style);
     context.set_global_style(style);
 }
 
-fn configure_visuals(visuals: &mut egui::Visuals) {
-    visuals.override_text_color = Some(TEXT);
-    visuals.panel_fill = BACKGROUND;
-    visuals.window_fill = PANEL;
-    visuals.window_stroke = Stroke::new(1.0, BORDER);
-    visuals.window_corner_radius = egui::CornerRadius::same(8);
-    visuals.menu_corner_radius = egui::CornerRadius::same(8);
-    visuals.extreme_bg_color = PANEL;
-    visuals.faint_bg_color = ROW_ALT;
-    visuals.hyperlink_color = ACCENT;
-    visuals.warn_fg_color = AMBER;
-    visuals.error_fg_color = DANGER;
-    visuals.selection.bg_fill = ACCENT_SOFT;
-    visuals.selection.stroke = Stroke::new(1.0, ACCENT);
-    visuals.text_cursor.stroke = Stroke::new(2.0, ACCENT);
-    visuals.window_shadow = egui::epaint::Shadow {
-        offset: [0, 6],
-        blur: 20,
-        spread: 0,
-        color: Color32::from_black_alpha(24),
-    };
-    visuals.popup_shadow = egui::epaint::Shadow {
-        offset: [0, 4],
-        blur: 12,
-        spread: 0,
-        color: Color32::from_black_alpha(18),
-    };
+fn configure_spacing(style: &mut egui::Style) {
+    style.spacing.item_spacing = egui::vec2(10.0, 8.0);
+    style.spacing.button_padding = egui::vec2(12.0, 6.0);
+    style.spacing.interact_size = egui::vec2(34.0, 32.0);
+    style.spacing.icon_width = 16.0;
+    style.spacing.icon_width_inner = 9.0;
+    style.spacing.icon_spacing = 7.0;
+    style.spacing.text_edit_width = 240.0;
+    style.spacing.window_margin = egui::Margin::same(18);
+    style.spacing.menu_margin = egui::Margin::same(8);
+    for (text_style, font) in [
+        (egui::TextStyle::Heading, FontId::proportional(22.0)),
+        (egui::TextStyle::Body, FontId::proportional(14.0)),
+        (egui::TextStyle::Button, FontId::proportional(13.5)),
+        (egui::TextStyle::Small, FontId::proportional(12.0)),
+        (egui::TextStyle::Monospace, FontId::monospace(12.5)),
+    ] {
+        style.text_styles.insert(text_style, font);
+    }
+}
+
+fn configure_visuals(visuals: &mut egui::Visuals, pal: Palette) {
+    visuals.override_text_color = Some(pal.text);
+    visuals.panel_fill = pal.bg;
+    visuals.window_fill = pal.surface;
+    visuals.window_stroke = Stroke::new(1.0, pal.border);
+    visuals.window_corner_radius = CornerRadius::same(12);
+    visuals.menu_corner_radius = CornerRadius::same(10);
+    visuals.extreme_bg_color = pal.bg;
+    visuals.faint_bg_color = pal.row_alt;
+    visuals.hyperlink_color = pal.accent;
+    visuals.warn_fg_color = pal.amber;
+    visuals.error_fg_color = pal.danger;
+    visuals.selection.bg_fill = pal.accent_soft;
+    visuals.selection.stroke = Stroke::new(1.0, pal.accent);
+    visuals.text_cursor.stroke = Stroke::new(2.0, pal.accent);
     for widget in [
         &mut visuals.widgets.noninteractive,
         &mut visuals.widgets.inactive,
@@ -98,155 +169,149 @@ fn configure_visuals(visuals: &mut egui::Visuals) {
         &mut visuals.widgets.active,
         &mut visuals.widgets.open,
     ] {
-        widget.corner_radius = egui::CornerRadius::same(8);
-        widget.bg_fill = PANEL;
-        widget.weak_bg_fill = PANEL;
-        widget.bg_stroke = Stroke::new(1.0, BORDER);
-        widget.fg_stroke = Stroke::new(1.5, TEXT);
+        widget.corner_radius = CornerRadius::same(8);
+        widget.bg_fill = pal.card;
+        widget.weak_bg_fill = pal.card;
+        widget.bg_stroke = Stroke::new(1.0, pal.border);
+        widget.fg_stroke = Stroke::new(1.4, pal.text);
         widget.expansion = 0.0;
     }
-    // egui derives disabled colors by fading towards this quiet surface.
-    visuals.widgets.noninteractive.weak_bg_fill = SIDEBAR;
-    visuals.widgets.hovered.bg_fill = Color32::from_rgb(234, 244, 245);
-    visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(234, 244, 245);
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT);
-    visuals.widgets.hovered.expansion = 1.0;
-    // The active style is also used for keyboard focus, including text inputs.
-    visuals.widgets.active.bg_fill = ACCENT_SOFT;
-    visuals.widgets.active.weak_bg_fill = ACCENT_SOFT;
-    visuals.widgets.active.bg_stroke = Stroke::new(2.0, ACCENT);
-    visuals.widgets.active.expansion = 1.0;
-    visuals.widgets.open.bg_fill = ACCENT_SOFT;
-    visuals.widgets.open.weak_bg_fill = ACCENT_SOFT;
-    visuals.widgets.open.bg_stroke = Stroke::new(1.0, ACCENT);
+    visuals.widgets.noninteractive.weak_bg_fill = pal.surface;
+    visuals.widgets.hovered.bg_fill = pal.accent_soft;
+    visuals.widgets.hovered.weak_bg_fill = pal.accent_soft;
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, pal.accent);
+    visuals.widgets.active.bg_fill = pal.accent_soft;
+    visuals.widgets.active.weak_bg_fill = pal.accent_soft;
+    visuals.widgets.active.bg_stroke = Stroke::new(1.5, pal.accent);
+    visuals.widgets.open.bg_fill = pal.accent_soft;
+    visuals.widgets.open.weak_bg_fill = pal.accent_soft;
+    visuals.widgets.open.bg_stroke = Stroke::new(1.0, pal.accent);
 }
 
-pub fn panel() -> egui::Frame {
+pub fn surface_frame(pal: Palette) -> egui::Frame {
     egui::Frame::NONE
-        .fill(PANEL)
-        .stroke(Stroke::new(1.0, BORDER))
-        .corner_radius(10)
+        .fill(pal.surface)
+        .stroke(Stroke::new(1.0, pal.border))
+        .corner_radius(12)
         .inner_margin(16)
 }
 
-pub fn muted(text: impl Into<String>) -> RichText {
-    RichText::new(text).color(MUTED)
+pub fn card_frame(pal: Palette) -> egui::Frame {
+    egui::Frame::NONE
+        .fill(pal.card)
+        .stroke(Stroke::new(1.0, pal.border))
+        .corner_radius(10)
+        .inner_margin(12)
 }
 
-pub fn primary_button(text: impl Into<String>) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(text).color(ON_ACCENT).size(15.0))
-        .fill(ACCENT)
+pub fn accent_frame(pal: Palette) -> egui::Frame {
+    egui::Frame::NONE
+        .fill(pal.accent_soft)
+        .stroke(Stroke::new(1.0, pal.accent))
+        .corner_radius(12)
+        .inner_margin(16)
+}
+
+pub fn muted(pal: Palette, text: impl Into<String>) -> RichText {
+    RichText::new(text).color(pal.muted)
+}
+
+pub fn primary_button(pal: Palette, text: impl Into<String>) -> egui::Button<'static> {
+    egui::Button::new(RichText::new(text).color(pal.on_accent).strong().size(13.5))
+        .fill(pal.accent)
+        .stroke(Stroke::NONE)
         .corner_radius(8)
         .min_size(egui::vec2(0.0, 30.0))
+}
+
+pub fn segmented_button(
+    ui: &mut egui::Ui,
+    pal: Palette,
+    selected: bool,
+    text: &str,
+) -> egui::Response {
+    let fill = if selected { pal.card } else { Color32::TRANSPARENT };
+    let stroke = if selected {
+        Stroke::new(1.0, pal.accent)
+    } else {
+        Stroke::NONE
+    };
+    let color = if selected { pal.text } else { pal.muted };
+    ui.add(
+        egui::Button::new(RichText::new(text).color(color).size(13.0).strong())
+            .fill(fill)
+            .stroke(stroke)
+            .corner_radius(8)
+            .min_size(egui::vec2(0.0, 28.0)),
+    )
 }
 
 pub fn compact_controls(ui: &mut egui::Ui) {
     ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
     ui.spacing_mut().button_padding = egui::vec2(10.0, 4.0);
-    ui.spacing_mut().interact_size = egui::vec2(28.0, 28.0);
+    ui.spacing_mut().interact_size = egui::vec2(28.0, 26.0);
 }
 
-pub fn badge(ui: &mut egui::Ui, text: &str) {
-    status_badge(ui, text, ACCENT);
-}
-
-pub fn status_badge(ui: &mut egui::Ui, text: &str, color: Color32) {
+pub fn pill(ui: &mut egui::Ui, text: &str, color: Color32) {
     egui::Frame::NONE
-        .fill(color.gamma_multiply(0.09))
-        .corner_radius(5)
+        .fill(color.gamma_multiply(0.14))
+        .stroke(Stroke::new(1.0, color.gamma_multiply(0.35)))
+        .corner_radius(6)
         .inner_margin(egui::Margin::symmetric(8, 3))
         .show(ui, |ui| {
-            ui.label(RichText::new(text).color(color).size(12.0));
+            ui.label(RichText::new(text).color(color).size(11.5).strong());
         });
 }
 
-pub fn section_heading(ui: &mut egui::Ui, title: &str, subtitle: &str) {
-    ui.label(RichText::new(title).size(25.0).strong());
-    if !subtitle.is_empty() {
-        ui.label(muted(subtitle).size(13.0));
+pub fn progress_bar(ui: &mut egui::Ui, pal: Palette, fraction: f32, color: Color32, height: f32) {
+    let clamped = fraction.clamp(0.0, 1.0);
+    let width = ui.available_width().max(40.0);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    let painter = ui.painter();
+    let radius = height * 0.5;
+    painter.rect_filled(rect, radius, pal.border.gamma_multiply(0.55));
+    if clamped > 0.0 {
+        let fill_rect =
+            egui::Rect::from_min_size(rect.min, egui::vec2((width * clamped).max(height), height));
+        painter.rect_filled(fill_rect, radius, color);
     }
-    ui.add_space(8.0);
 }
 
-pub fn stat(ui: &mut egui::Ui, label: &str, value: &str, caption: &str) {
-    panel().show(ui, |ui| {
+pub fn kpi_card(
+    ui: &mut egui::Ui,
+    pal: Palette,
+    label: &str,
+    value: &str,
+    caption: &str,
+    accent: Color32,
+    progress: Option<f32>,
+) {
+    surface_frame(pal).inner_margin(14).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
-        ui.label(muted(label).size(12.0));
-        ui.label(RichText::new(value).size(28.0).strong());
-        if !caption.is_empty() {
-            ui.label(muted(caption).size(12.0));
+        ui.label(muted(pal, label).size(12.0));
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(value).size(24.0).strong().monospace());
+            if !caption.is_empty() {
+                ui.label(RichText::new(caption).size(11.5).color(accent));
+            }
+        });
+        if let Some(fraction) = progress {
+            ui.add_space(8.0);
+            progress_bar(ui, pal, fraction, accent, 5.0);
         }
     });
 }
 
-pub fn nav_item(ui: &mut egui::Ui, selected: bool, title: &str, caption: &str) -> egui::Response {
-    let height = if caption.is_empty() { 40.0 } else { 58.0 };
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), height),
-        egui::Sense::click(),
-    );
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, title)
-    });
+pub fn emblem(ui: &mut egui::Ui, pal: Palette) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(30.0, 30.0), egui::Sense::hover());
     let painter = ui.painter();
-    let active = selected || response.hovered() || response.has_focus();
-    if active {
-        painter.rect_filled(rect, 7, NAV_SELECTED);
-    }
-    if selected {
-        painter.rect_filled(
-            egui::Rect::from_min_size(
-                rect.min + egui::vec2(0.0, 10.0),
-                egui::vec2(3.0, height - 20.0),
-            ),
-            2,
-            Color32::from_rgb(92, 206, 189),
-        );
-    }
-    let title_y = if caption.is_empty() { 11.0 } else { 9.0 };
-    painter.text(
-        rect.min + egui::vec2(14.0, title_y),
-        egui::Align2::LEFT_TOP,
-        title,
-        FontId::proportional(15.0),
-        if active { NAV_TEXT } else { NAV_MUTED },
-    );
-    if !caption.is_empty() {
-        painter.text(
-            rect.min + egui::vec2(14.0, 33.0),
-            egui::Align2::LEFT_TOP,
-            caption,
-            FontId::proportional(11.0),
-            NAV_MUTED,
-        );
-    }
-    response
-}
-
-pub fn emblem(ui: &mut egui::Ui) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::hover());
-    let painter = ui.painter();
-    painter.rect_filled(rect, 8, ACCENT);
+    painter.rect_filled(rect, 8, pal.accent);
     let center = rect.center();
-    // A simple archive mark stays legible at desktop toolbar size.
-    painter.rect_stroke(
-        egui::Rect::from_center_size(center, egui::vec2(20.0, 22.0)),
-        3,
-        Stroke::new(1.5, ON_ACCENT),
-        egui::StrokeKind::Middle,
-    );
+    painter.circle_stroke(center, 9.0, Stroke::new(1.5, pal.on_accent));
+    painter.circle_stroke(center, 4.5, Stroke::new(1.2, pal.on_accent));
     painter.line_segment(
-        [
-            center + egui::vec2(-9.0, -4.0),
-            center + egui::vec2(9.0, -4.0),
-        ],
-        Stroke::new(1.5, ON_ACCENT),
-    );
-    painter.line_segment(
-        [
-            center + egui::vec2(-3.0, 2.0),
-            center + egui::vec2(3.0, 2.0),
-        ],
-        Stroke::new(1.5, ON_ACCENT),
+        [center, center + egui::vec2(6.5, -6.5)],
+        Stroke::new(1.8, pal.on_accent),
     );
 }
