@@ -2,7 +2,7 @@ use eframe::egui::{self, RichText};
 
 use crate::model::{BankReport, FieldKind};
 use crate::replay::{ReplayBank, ReplayPlayer, ReplayReport};
-use crate::theme;
+use crate::theme::{self, Palette};
 
 use super::Tab;
 
@@ -12,8 +12,8 @@ mod alien_selection_ui;
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum Page {
     #[default]
-    Players,
     AlienSelection,
+    Players,
     Source,
 }
 
@@ -21,29 +21,6 @@ pub(super) enum Page {
 struct PlayerFilter {
     query: String,
     missing_only: bool,
-}
-
-pub(super) fn navigation(
-    ui: &mut egui::Ui,
-    page: &mut Page,
-    selected: &mut Option<usize>,
-    active: bool,
-) -> bool {
-    let mut clicked = false;
-    for (destination, title, caption) in [
-        (Page::Players, "玩家总览", "玩家数据 · 存档快照"),
-        (Page::AlienSelection, "异形选人复盘", "当选结果 · 评分依据"),
-        (Page::Source, "录像资料", "文件信息 · 审查提示"),
-    ] {
-        if theme::nav_item(ui, active && *page == destination, title, caption).clicked() {
-            clicked = true;
-            *page = destination;
-            if *page == Page::Players {
-                *selected = None;
-            }
-        }
-    }
-    clicked
 }
 
 pub(super) fn view(
@@ -55,13 +32,18 @@ pub(super) fn view(
     filter: &mut String,
     group: &mut Option<FieldKind>,
 ) {
+    let pal = theme::palette(ui.ctx());
     if selected.is_some_and(|index| index >= replay.players.len()) {
         *selected = None;
     }
+
+    replay_header_bar(ui, pal, replay, page, selected);
+    ui.add_space(10.0);
+
     let scroll_id = match page {
-        Page::Players => "replay_players_content",
-        Page::AlienSelection => "alien_selection_content",
-        Page::Source => "replay_source_content",
+        Page::Players => "replay_players_v2",
+        Page::AlienSelection => "alien_selection_v2",
+        Page::Source => "replay_source_v2",
     };
     let detail_id = (*page == Page::Players).then_some(*selected).flatten();
     ui.push_id(replay.path.clone(), |ui| {
@@ -70,31 +52,75 @@ pub(super) fn view(
             .auto_shrink([false, false])
             .show(ui, |ui| match page {
                 Page::AlienSelection => alien_selection_ui::view(ui, &replay.alien_selection),
-                Page::Source => replay_details(ui, replay),
-                Page::Players => {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(
-                            RichText::new("玩家存档")
-                                .size(25.0)
-                                .strong()
-                                .line_height(Some(30.0)),
-                        );
-                        ui.label(theme::muted(&replay.title).size(13.0));
-                    });
-                    ui.add_space(6.0);
-                    if selected.is_some() {
-                        player_navigation(ui, &replay.players, selected);
-                    }
-                    if let Some(index) = *selected {
-                        if let Some(player) = replay.players.get_mut(index) {
-                            ui.push_id(index, |ui| player_view(ui, player, tab, filter, group));
-                        }
-                    } else {
-                        player_table(ui, &replay.players, selected);
-                    }
-                }
+                Page::Source => replay_details(ui, pal, replay),
+                Page::Players => players_page(ui, pal, replay, selected, tab, filter, group),
             });
     });
+}
+
+fn replay_header_bar(
+    ui: &mut egui::Ui,
+    pal: Palette,
+    replay: &ReplayReport,
+    page: &mut Page,
+    selected: &mut Option<usize>,
+) {
+    theme::surface_frame(pal)
+        .inner_margin(egui::vec2(14.0, 10.0))
+        .show(ui, |ui| {
+            theme::compact_controls(ui);
+            ui.horizontal_wrapped(|ui| {
+                theme::pill(ui, "只读复盘", pal.violet);
+                ui.add(egui::Label::new(RichText::new(&replay.title).strong().size(15.0)).truncate());
+                ui.label(
+                    theme::muted(
+                        pal,
+                        format!(
+                            "Build {} · {} 人 · {} 次同步",
+                            replay.base_build,
+                            replay.players.len(),
+                            replay.bank_event_count
+                        ),
+                    )
+                    .size(12.0),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    for (dest, label) in [
+                        (Page::Source, "录像资料"),
+                        (Page::Players, "全房玩家快照"),
+                        (Page::AlienSelection, "异形选人复盘"),
+                    ] {
+                        if theme::segmented_button(ui, pal, *page == dest, label).clicked() {
+                            *page = dest;
+                            if dest == Page::Players {
+                                *selected = None;
+                            }
+                        }
+                    }
+                });
+            });
+        });
+}
+
+fn players_page(
+    ui: &mut egui::Ui,
+    pal: Palette,
+    replay: &mut ReplayReport,
+    selected: &mut Option<usize>,
+    tab: &mut Tab,
+    filter: &mut String,
+    group: &mut Option<FieldKind>,
+) {
+    if selected.is_some() {
+        player_navigation(ui, pal, &replay.players, selected);
+    }
+    if let Some(index) = *selected {
+        if let Some(player) = replay.players.get_mut(index) {
+            ui.push_id(index, |ui| player_view(ui, pal, player, tab, filter, group));
+        }
+    } else {
+        player_table(ui, pal, &replay.players, selected);
+    }
 }
 
 fn bank_name(bank: Option<&ReplayBank>) -> &str {
@@ -131,6 +157,9 @@ fn player_matches(player: &ReplayPlayer, filter: &PlayerFilter) -> bool {
         return false;
     }
     let query = filter.query.trim().to_lowercase();
+    if query.is_empty() {
+        return true;
+    }
     [
         player.name.as_str(),
         player.toon_handle.as_str(),
@@ -141,60 +170,64 @@ fn player_matches(player: &ReplayPlayer, filter: &PlayerFilter) -> bool {
         || slot(player) == query
 }
 
-fn player_table(ui: &mut egui::Ui, players: &[ReplayPlayer], selected: &mut Option<usize>) {
-    ui.spacing_mut().item_spacing.y = 4.0;
-    let id = ui.make_persistent_id("player_filter");
+fn player_table(
+    ui: &mut egui::Ui,
+    pal: Palette,
+    players: &[ReplayPlayer],
+    selected: &mut Option<usize>,
+) {
+    let id = ui.make_persistent_id("player_filter_v2");
     let mut filter = ui.data_mut(|data| data.get_temp::<PlayerFilter>(id).unwrap_or_default());
-    ui.horizontal_wrapped(|ui| {
-        theme::compact_controls(ui);
-        ui.add(
-            egui::TextEdit::singleline(&mut filter.query)
-                .id_salt("player_search")
-                .hint_text("搜索玩家、局内名字或句柄")
-                .desired_width((ui.available_width() - 150.0).clamp(160.0, 320.0)),
+
+    theme::surface_frame(pal).inner_margin(14).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            theme::compact_controls(ui);
+            ui.add(
+                egui::TextEdit::singleline(&mut filter.query)
+                    .id_salt("player_search_v2")
+                    .hint_text("搜索战网名、局内名、槽位或句柄…")
+                    .desired_width((ui.available_width() - 220.0).clamp(160.0, 320.0)),
+            );
+            ui.checkbox(&mut filter.missing_only, "仅未记录数据");
+            if !filter.query.is_empty() && ui.small_button("清除").clicked() {
+                filter.query.clear();
+            }
+        });
+
+        let visible: Vec<_> = players
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| player_matches(p, &filter))
+            .collect();
+        ui.label(
+            theme::muted(
+                pal,
+                format!("显示 {} / {} 名玩家 · 点击任意行查看快照详情", visible.len(), players.len()),
+            )
+            .size(11.5),
         );
-        ui.checkbox(&mut filter.missing_only, "仅未记录数据");
-        if !filter.query.is_empty() && ui.small_button("清除").clicked() {
-            filter.query.clear();
+        ui.data_mut(|data| data.insert_temp(id, filter));
+        ui.add_space(6.0);
+
+        player_table_header(ui, pal);
+        for (pos, (index, player)) in visible.iter().enumerate() {
+            player_row(ui, pal, player, *index, pos % 2 == 0, selected);
         }
-    });
-    let visible: Vec<_> = players
-        .iter()
-        .enumerate()
-        .filter(|(_, player)| player_matches(player, &filter))
-        .collect();
-    ui.label(
-        theme::muted(format!(
-            "显示 {} / {} 名玩家 · 点击任意一行查看详情 · 录像只读",
-            visible.len(),
-            players.len()
-        ))
-        .size(12.0)
-        .line_height(Some(17.0)),
-    );
-    ui.data_mut(|data| data.insert_temp(id, filter));
-    player_table_header(ui);
-    for (position, (index, player)) in visible.iter().enumerate() {
-        player_row(ui, player, *index, position % 2 == 0, selected);
-    }
-    if visible.is_empty() {
-        ui.add_space(16.0);
-        ui.label("无符合当前搜索及筛选条件的玩家。");
-    }
-    ui.add_space(10.0);
-    ui.collapsing("数据来源与统计口径", |ui| {
-        ui.label("显示录像中同步的存档快照；默认显示最近主存档快照；主存档缺少核心节时才选含核心节的备份，不代表本局结算结果。");
-        ui.label("局内名字取自当前快照；未记录的数值不会补成 0。录像资料页保留来源和审查提示。");
+        if visible.is_empty() {
+            ui.add_space(14.0);
+            ui.label(theme::muted(pal, "无符合当前搜索及筛选条件的玩家。"));
+        }
     });
 }
 
 const TABLE_COLUMNS: [(&str, f32); 6] = [
-    ("玩家 / 局内名字", 0.30),
-    ("游戏次数", 0.10),
-    ("游戏胜利", 0.10),
-    ("HMMR", 0.13),
-    ("AMMR", 0.13),
-    ("快照 / 读取状态", 0.24),
+    ("槽位 / 玩家", 0.30),
+    ("游戏次数", 0.11),
+    ("游戏胜利", 0.11),
+    ("HMMR", 0.12),
+    ("AMMR", 0.12),
+    ("快照状态", 0.24),
 ];
 
 fn table_cell(ui: &mut egui::Ui, width: f32, content: impl FnOnce(&mut egui::Ui)) {
@@ -208,23 +241,16 @@ fn table_cell(ui: &mut egui::Ui, width: f32, content: impl FnOnce(&mut egui::Ui)
     );
 }
 
-fn player_table_header(ui: &mut egui::Ui) {
+fn player_table_header(ui: &mut egui::Ui, pal: Palette) {
     egui::Frame::NONE
         .inner_margin(egui::vec2(8.0, 5.0))
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            ui.spacing_mut().interact_size.y = 18.0;
             let width = (ui.available_width() - 40.0).max(0.0);
             ui.horizontal_top(|ui| {
                 for (title, fraction) in TABLE_COLUMNS {
                     table_cell(ui, width * fraction, |ui| {
-                        ui.add(
-                            egui::Label::new(
-                                theme::muted(title).size(12.0).line_height(Some(16.0)),
-                            )
-                            .truncate(),
-                        )
-                        .on_hover_text(title);
+                        ui.label(theme::muted(pal, title).size(11.5).strong());
                     });
                 }
             });
@@ -233,78 +259,45 @@ fn player_table_header(ui: &mut egui::Ui) {
 
 fn player_row(
     ui: &mut egui::Ui,
+    pal: Palette,
     player: &ReplayPlayer,
     index: usize,
     shaded: bool,
     selected: &mut Option<usize>,
 ) {
     let row = egui::Frame::NONE
-        .fill(if shaded { theme::ROW_ALT } else { theme::PANEL })
-        .corner_radius(5.0)
-        .inner_margin(egui::vec2(8.0, 4.0))
+        .fill(if shaded { pal.row_alt } else { pal.surface })
+        .corner_radius(6)
+        .inner_margin(egui::vec2(8.0, 6.0))
         .show(ui, |ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(8.0, 1.0);
-            ui.spacing_mut().interact_size.y = 18.0;
+            ui.spacing_mut().item_spacing = egui::vec2(8.0, 2.0);
             let width = (ui.available_width() - 40.0).max(0.0);
             ui.horizontal_top(|ui| {
                 for (column, (_, fraction)) in TABLE_COLUMNS.into_iter().enumerate() {
-                    table_cell(ui, width * fraction, |ui| player_cell(ui, player, column));
+                    table_cell(ui, width * fraction, |ui| player_cell(ui, pal, player, column));
                 }
             });
         });
     if ui
         .interact(
             row.response.rect,
-            ui.scope_id().with(("player_row", index)),
+            ui.scope_id().with(("player_row_v2", index)),
             egui::Sense::click(),
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(player_tooltip(player))
         .clicked()
     {
         *selected = Some(index);
     }
 }
 
-fn player_tooltip(player: &ReplayPlayer) -> String {
-    let snapshot = selected_bank(player).map_or_else(|| "无快照".into(), snapshot_label);
-    let mut lines = vec![
-        format!("槽位 {} · {}", slot(player), player.name),
-        format!("局内名字：{}", bank_name(selected_bank(player))),
-        format!("句柄：{}", player.toon_handle),
-        format!("当前快照：{snapshot} · 共 {} 份", player.banks.len()),
-    ];
-    for (label, key) in [
-        ("游戏次数", "lv_statsGamesPlayed"),
-        ("游戏胜利", "lv_statsGamesWon"),
-        ("HMMR", "lv_alienSelectionHMMR"),
-        ("AMMR", "lv_alienSelectionAMMR"),
-    ] {
-        lines.push(format!("{label}：{}", display_value(player, key)));
-    }
-    lines.join("\n")
-}
-
-fn player_cell(ui: &mut egui::Ui, player: &ReplayPlayer, column: usize) {
+fn player_cell(ui: &mut egui::Ui, pal: Palette, player: &ReplayPlayer, column: usize) {
     match column {
         0 => {
-            let name = format!("{} · {}", slot(player), player.name);
-            ui.add(
-                egui::Label::new(
-                    RichText::new(&name)
-                        .size(14.0)
-                        .line_height(Some(18.0))
-                        .strong()
-                        .color(theme::ACCENT),
-                )
-                .truncate(),
-            )
-            .on_hover_text(format!("{name}\n{}", player.toon_handle));
-            let name = format!("局内名字：{}", bank_name(selected_bank(player)));
-            ui.add(
-                egui::Label::new(theme::muted(&name).size(12.0).line_height(Some(16.0))).truncate(),
-            )
-            .on_hover_text(name);
+            let name = format!("#{} · {}", slot(player), player.name);
+            ui.add(egui::Label::new(RichText::new(&name).strong().color(pal.accent).size(13.5)).truncate());
+            let sub = format!("局内名：{}", bank_name(selected_bank(player)));
+            ui.add(egui::Label::new(theme::muted(pal, sub).size(11.5)).truncate());
         }
         1..=4 => {
             let key = match column {
@@ -313,167 +306,132 @@ fn player_cell(ui: &mut egui::Ui, player: &ReplayPlayer, column: usize) {
                 3 => "lv_alienSelectionHMMR",
                 _ => "lv_alienSelectionAMMR",
             };
-            let value = display_value(player, key);
-            ui.add(
-                egui::Label::new(RichText::new(&value).size(14.0).line_height(Some(18.0)))
-                    .truncate(),
-            )
-            .on_hover_text(value);
+            let val = display_value(player, key);
+            ui.label(RichText::new(val).monospace().size(13.0));
         }
-        _ => player_status(ui, player),
+        _ => {
+            let snapshot = selected_bank(player).map_or_else(
+                || format!("{} 份 · 未选", player.banks.len()),
+                |bank| format!("{} · {} 份", bank.name, player.banks.len()),
+            );
+            ui.add(egui::Label::new(theme::muted(pal, snapshot).size(11.5)).truncate());
+            let (status, color) = selected_report(player).map_or_else(
+                || ("无统计载荷".into(), pal.amber),
+                |report| (format!("{} 字段 · v{}", report.fields.len(), report.bank_version), pal.emerald),
+            );
+            ui.label(RichText::new(status).color(color).size(11.5));
+        }
     }
 }
 
-fn player_status(ui: &mut egui::Ui, player: &ReplayPlayer) {
-    let snapshot = selected_bank(player).map_or_else(
-        || format!("{} 份 · 未选择", player.banks.len()),
-        |bank| format!("{} 份 · {}", player.banks.len(), bank.name),
-    );
-    ui.add(egui::Label::new(theme::muted(&snapshot).size(12.0).line_height(Some(16.0))).truncate())
-        .on_hover_text(snapshot);
-    let (status, color) = selected_report(player).map_or_else(
-        || ("未记录统计载荷".into(), theme::AMBER),
-        |report| {
-            (
-                format!("{} 字段 · v{}", report.fields.len(), report.bank_version),
-                theme::TEXT,
-            )
-        },
-    );
-    ui.add(
-        egui::Label::new(
-            RichText::new(&status)
-                .size(12.0)
-                .line_height(Some(16.0))
-                .color(color),
-        )
-        .truncate(),
-    )
-    .on_hover_text(status);
-}
-
-fn player_navigation(ui: &mut egui::Ui, players: &[ReplayPlayer], selected: &mut Option<usize>) {
+fn player_navigation(
+    ui: &mut egui::Ui,
+    pal: Palette,
+    players: &[ReplayPlayer],
+    selected: &mut Option<usize>,
+) {
     let current = selected.unwrap_or_default();
-    ui.horizontal_wrapped(|ui| {
-        theme::compact_controls(ui);
-        if ui.button("← 玩家总览").clicked() {
-            *selected = None;
-        }
-        let label = players.get(current).map_or_else(String::new, |player| {
-            format!("{} · {}", slot(player), player.name)
-        });
-        let width = (ui.available_width() - 180.0).clamp(120.0, 280.0);
-        table_cell(ui, width, |ui| {
-            egui::ComboBox::from_id_salt("quick_player")
-                .selected_text(label)
-                .width(width)
-                .truncate()
-                .show_ui(ui, |ui| {
-                    ui.set_width(320.0);
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                    for (index, player) in players.iter().enumerate() {
-                        ui.selectable_value(
-                            selected,
-                            Some(index),
-                            format!("{} · {}", slot(player), player.name),
-                        );
-                    }
+    theme::surface_frame(pal)
+        .inner_margin(egui::vec2(12.0, 8.0))
+        .show(ui, |ui| {
+            theme::compact_controls(ui);
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("← 返回玩家列表").clicked() {
+                    *selected = None;
+                }
+                let label = players.get(current).map_or_else(String::new, |p| {
+                    format!("#{} · {}", slot(p), p.name)
                 });
+                egui::ComboBox::from_id_salt("quick_player_v2")
+                    .selected_text(label)
+                    .width(220.0)
+                    .truncate()
+                    .show_ui(ui, |ui| {
+                        for (index, player) in players.iter().enumerate() {
+                            ui.selectable_value(
+                                selected,
+                                Some(index),
+                                format!("#{} · {}", slot(player), player.name),
+                            );
+                        }
+                    });
+                if ui.add_enabled(current > 0, egui::Button::new("上一位")).clicked() {
+                    *selected = current.checked_sub(1);
+                }
+                if ui
+                    .add_enabled(current + 1 < players.len(), egui::Button::new("下一位"))
+                    .clicked()
+                {
+                    *selected = Some(current + 1);
+                }
+            });
         });
-        if ui
-            .add_enabled(current > 0, egui::Button::new("上一位"))
-            .clicked()
-        {
-            *selected = current.checked_sub(1);
-        }
-        if ui
-            .add_enabled(current + 1 < players.len(), egui::Button::new("下一位"))
-            .clicked()
-        {
-            *selected = Some(current + 1);
-        }
-    });
-    ui.add_space(10.0);
+    ui.add_space(8.0);
 }
 
 fn player_view(
     ui: &mut egui::Ui,
+    pal: Palette,
     player: &mut ReplayPlayer,
     tab: &mut Tab,
     filter: &mut String,
     group: &mut Option<FieldKind>,
 ) {
-    theme::panel().inner_margin(14.0).show(ui, |ui| {
-        ui.add(
-            egui::Label::new(
-                RichText::new(format!("槽位 {} · {}", slot(player), player.name))
-                    .strong()
-                    .size(19.0),
-            )
-            .wrap(),
-        );
-        ui.add(egui::Label::new(theme::muted(&player.toon_handle).size(12.0)).wrap());
+    theme::surface_frame(pal).inner_margin(14).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(format!("#{} · {}", slot(player), player.name)).size(18.0).strong());
+            ui.label(theme::muted(pal, &player.toon_handle).monospace().size(12.0));
+        });
+        ui.add_space(6.0);
         snapshot_picker(ui, player);
         if let Some(bank) = selected_bank(player) {
-            ui.label(format!("此快照中的局内名字：{}", bank_name(Some(bank))));
-            if let Some(report) = bank.report.as_ref() {
-                theme::status_badge(
-                    ui,
-                    &format!(
-                        "已读取 {} 字段 · Bank v{}",
-                        report.fields.len(),
-                        report.bank_version
-                    ),
-                    theme::ACCENT,
-                );
-            } else {
-                theme::status_badge(ui, "未记录可解码的统计载荷", theme::AMBER);
-            }
+            ui.horizontal_wrapped(|ui| {
+                ui.label(theme::muted(pal, format!("快照局内名：{}", bank_name(Some(bank)))).size(12.5));
+                if let Some(report) = bank.report.as_ref() {
+                    theme::pill(
+                        ui,
+                        &format!("{} 字段 · Bank v{}", report.fields.len(), report.bank_version),
+                        pal.emerald,
+                    );
+                } else {
+                    theme::pill(ui, "无可解码统计载荷", pal.amber);
+                }
+            });
         }
     });
-    warning_group(ui, "player_warnings", "玩家审查提示", &player.warnings);
+
+    warning_group(ui, pal, "player_warnings_v2", "玩家审查提示", &player.warnings);
     let Some(bank) = selected_bank(player) else {
-        ui.label(RichText::new("录像没有记录此玩家的存档快照。").color(theme::AMBER));
+        ui.colored_label(pal.amber, "录像没有记录此玩家的存档快照。");
         return;
     };
-    warning_group(ui, "bank_warnings", "快照审查提示", &bank.warnings);
+    warning_group(ui, pal, "bank_warnings_v2", "快照审查提示", &bank.warnings);
+
     if let Some(report) = bank.report.as_ref() {
-        player_report(ui, report, tab, filter, group);
+        ui.add_space(10.0);
+        ui.horizontal_wrapped(|ui| {
+            theme::compact_controls(ui);
+            for (dest, label) in [
+                (Tab::Overview, "存档概览"),
+                (Tab::RoleBans, "角色限制"),
+                (Tab::Fields, "全部字段"),
+            ] {
+                if theme::segmented_button(ui, pal, *tab == dest, label).clicked() {
+                    *tab = dest;
+                }
+            }
+        });
+        ui.add_space(8.0);
+        match tab {
+            Tab::Overview => super::readonly_overview(ui, pal, report),
+            Tab::Fields => super::fields_view(ui, pal, report, filter, group, None, false),
+            Tab::RoleBans => super::fields_view(ui, pal, report, filter, group, None, true),
+        }
     } else {
-        ui.label(theme::muted(
-            "快照中无可解码的统计载荷，统计数值标记为未记录；原始记录列于下方。",
-        ));
+        ui.label(theme::muted(pal, "快照中无可解码的统计载荷，原始记录列于下方。"));
     }
     raw_bank(ui, bank);
-}
-
-fn player_report(
-    ui: &mut egui::Ui,
-    report: &BankReport,
-    tab: &mut Tab,
-    filter: &mut String,
-    group: &mut Option<FieldKind>,
-) {
-    ui.add_space(10.0);
-    ui.horizontal_wrapped(|ui| {
-        theme::compact_controls(ui);
-        ui.selectable_value(tab, Tab::Overview, "存档概览");
-        ui.selectable_value(
-            tab,
-            Tab::Fields,
-            format!("全部字段 · {}", report.fields.len()),
-        );
-        ui.selectable_value(tab, Tab::RoleBans, "角色 Ban");
-    });
-    ui.add_space(10.0);
-    match tab {
-        Tab::Overview => super::overview(ui, report),
-        Tab::Fields => super::fields_view(ui, report, filter, group, None, false),
-        Tab::RoleBans => super::fields_view(ui, report, filter, group, None, true),
-    }
-    ui.collapsing("载荷读取说明", |ui| {
-        ui.label(theme::muted(&report.decode_note));
-    });
 }
 
 fn snapshot_picker(ui: &mut egui::Ui, player: &mut ReplayPlayer) {
@@ -481,19 +439,13 @@ fn snapshot_picker(ui: &mut egui::Ui, player: &mut ReplayPlayer) {
         theme::compact_controls(ui);
         ui.label("同步快照");
         let label = selected_bank(player).map_or_else(|| "无快照".into(), snapshot_label);
-        egui::ComboBox::from_id_salt("replay_snapshot")
+        egui::ComboBox::from_id_salt("replay_snapshot_v2")
             .selected_text(label)
-            .width(ui.available_width().min(360.0))
+            .width(ui.available_width().min(340.0))
             .truncate()
             .show_ui(ui, |ui| {
-                ui.set_width(360.0);
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 for (index, bank) in player.banks.iter().enumerate() {
-                    let status = if bank.report.is_some() {
-                        "可解码"
-                    } else {
-                        "未记录/不可解码"
-                    };
+                    let status = if bank.report.is_some() { "可解码" } else { "未记录" };
                     ui.selectable_value(
                         &mut player.selected_bank,
                         Some(index),
@@ -505,19 +457,21 @@ fn snapshot_picker(ui: &mut egui::Ui, player: &mut ReplayPlayer) {
 }
 
 fn snapshot_label(bank: &ReplayBank) -> String {
-    format!("{} · 游戏循环 {}", bank.name, bank.gameloop)
+    format!("{} · 循环 {}", bank.name, bank.gameloop)
 }
 
-fn warnings(ui: &mut egui::Ui, messages: &[String]) {
+pub(super) fn warnings(ui: &mut egui::Ui, messages: &[String]) {
+    let pal = theme::palette(ui.ctx());
     for message in messages {
-        ui.add(egui::Label::new(RichText::new(message).color(theme::AMBER)).wrap());
+        ui.add(egui::Label::new(RichText::new(message).color(pal.amber).size(12.5)).wrap());
     }
 }
 
-fn warning_group(ui: &mut egui::Ui, id: &str, title: &str, messages: &[String]) {
+fn warning_group(ui: &mut egui::Ui, pal: Palette, id: &str, title: &str, messages: &[String]) {
     if !messages.is_empty() {
+        ui.add_space(6.0);
         egui::CollapsingHeader::new(
-            RichText::new(format!("{title} · {}", messages.len())).color(theme::AMBER),
+            RichText::new(format!("{title} · {}", messages.len())).color(pal.amber),
         )
         .id_salt(id)
         .show(ui, |ui| warnings(ui, messages));
@@ -525,86 +479,67 @@ fn warning_group(ui: &mut egui::Ui, id: &str, title: &str, messages: &[String]) 
 }
 
 fn raw_bank(ui: &mut egui::Ui, bank: &ReplayBank) {
-    ui.add_space(10.0);
+    ui.add_space(8.0);
     ui.collapsing("原始存档键与同步信息", |ui| {
-        ui.add(
-            egui::Label::new(format!(
-                "Bank {} · 起始循环 {} · 结束循环 {} · 句柄 {}",
-                bank.name,
-                bank.gameloop,
-                bank.end_gameloop
-                    .map_or_else(|| "未结束".into(), |value| value.to_string()),
-                bank.toon_handle
-            ))
-            .wrap(),
-        );
         ui.label(format!(
-            "签名字节数：{}（未验证引擎签名）",
+            "Bank {} · 起始循环 {} · 结束循环 {} · 签名字节数 {}",
+            bank.name,
+            bank.gameloop,
+            bank.end_gameloop
+                .map_or_else(|| "未结束".into(), |v| v.to_string()),
             bank.signature.len()
         ));
         for (section, keys) in &bank.sections {
             ui.collapsing(section, |ui| {
                 for (name, key) in keys {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(format!("{name} · 类型 {}", key.value_type)).strong(),
-                        )
-                        .wrap(),
-                    );
-                    ui.add(egui::Label::new(&key.data).wrap());
-                    for value in &key.values {
-                        ui.add(
-                            egui::Label::new(format!(
-                                "{} · 类型 {}：{}",
-                                value.name, value.value_type, value.data
-                            ))
-                            .wrap(),
-                        );
-                    }
+                    ui.label(RichText::new(format!("{name} ({}): {}", key.value_type, key.data)).monospace().size(12.0));
                 }
             });
         }
     });
 }
 
-fn replay_details(ui: &mut egui::Ui, replay: &ReplayReport) {
-    theme::section_heading(ui, "录像资料", "文件来源、同步记录与审查提示");
-    theme::panel().inner_margin(16.0).show(ui, |ui| {
+fn replay_details(ui: &mut egui::Ui, pal: Palette, replay: &ReplayReport) {
+    theme::surface_frame(pal).inner_margin(16).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
         ui.strong(&replay.title);
-        ui.add(egui::Label::new(theme::muted(replay.path.display().to_string())).wrap());
+        ui.add(egui::Label::new(theme::muted(pal, replay.path.display().to_string()).monospace().size(12.0)).wrap());
         ui.add_space(10.0);
-        for (label, value) in [
-            ("录像 build", replay.base_build.to_string()),
+        let metrics = [
+            ("录像 Build", replay.base_build.to_string()),
             ("解析协议", replay.protocol_build.to_string()),
             ("游戏循环", replay.elapsed_game_loops.to_string()),
             ("Bank 事件", replay.bank_event_count.to_string()),
             ("玩家人数", replay.players.len().to_string()),
-        ] {
-            ui.horizontal(|ui| {
-                ui.add_sized([95.0, 20.0], egui::Label::new(theme::muted(label)));
-                ui.strong(value);
-            });
-        }
-    });
-    ui.add_space(12.0);
-    if replay.warnings.is_empty() {
-        ui.label(theme::muted("当前没有额外的录像审查提示。"));
-    } else {
-        warning_group(ui, "replay_warnings", "录像审查提示", &replay.warnings);
-    }
-    ui.label(theme::muted("各玩家及快照的审查提示保留在对应玩家详情中。"));
-    ui.add_space(12.0);
-    ui.collapsing(
-        format!("未匹配玩家的快照 · {}", replay.unmapped_banks.len()),
-        |ui| {
-            ui.label("以下快照无法可靠匹配玩家；保留原始键，供进一步审查。");
-            for (index, bank) in replay.unmapped_banks.iter().enumerate() {
-                ui.push_id(index, |ui| {
-                    ui.strong(format!("#{} · {}", index + 1, snapshot_label(bank)));
-                    warning_group(ui, "unmapped_warnings", "快照审查提示", &bank.warnings);
-                    raw_bank(ui, bank);
-                });
+            ("未匹配快照", replay.unmapped_banks.len().to_string()),
+        ];
+        ui.columns(3, |cols| {
+            for (idx, (label, value)) in metrics.into_iter().enumerate() {
+                if let Some(col) = cols.get_mut(idx % 3) {
+                    theme::card_frame(pal).inner_margin(10).show(col, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.label(theme::muted(pal, label).size(11.5));
+                        ui.label(RichText::new(value).monospace().strong().size(16.0));
+                    });
+                    col.add_space(6.0);
+                }
             }
-        },
-    );
+        });
+    });
+
+    warning_group(ui, pal, "replay_warnings_v2", "录像审查提示", &replay.warnings);
+    if !replay.unmapped_banks.is_empty() {
+        ui.add_space(8.0);
+        ui.collapsing(
+            format!("未匹配玩家的快照 · {}", replay.unmapped_banks.len()),
+            |ui| {
+                for (index, bank) in replay.unmapped_banks.iter().enumerate() {
+                    ui.push_id(index, |ui| {
+                        ui.strong(format!("#{} · {}", index + 1, snapshot_label(bank)));
+                        raw_bank(ui, bank);
+                    });
+                }
+            },
+        );
+    }
 }
